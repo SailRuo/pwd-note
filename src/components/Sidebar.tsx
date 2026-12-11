@@ -1,5 +1,6 @@
 import React from 'react';
 import { EntryType } from '../types';
+import { UNGROUPED_GROUP, getGroupColor } from '../utils/groups';
 import {
   Key,
   Globe,
@@ -12,6 +13,9 @@ import {
   Upload,
   Sun,
   Moon,
+  Timer,
+  Plus,
+  X,
 } from 'lucide-react';
 
 export type CategoryFilter = 'all' | 'favorite' | EntryType;
@@ -22,6 +26,13 @@ interface SidebarProps {
   selectedTag: string | null;
   onSelectTag: (tag: string | null) => void;
   allTags: string[];
+  selectedGroup: string | null;
+  onSelectGroup: (group: string | null) => void;
+  groups: { name: string; count: number }[];
+  onCreateGroupRequest: () => void;
+  onDeleteGroup: (name: string) => void;
+  /** 当前拖拽悬停的分组名（条目拖到分组上归组时的高亮） */
+  dropTargetGroup: string | null;
   counts: {
     all: number;
     favorite: number;
@@ -29,6 +40,7 @@ interface SidebarProps {
     login: number;
     server: number;
     note: number;
+    totp: number;
   };
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
@@ -43,6 +55,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   selectedTag,
   onSelectTag,
   allTags,
+  selectedGroup,
+  onSelectGroup,
+  groups,
+  onCreateGroupRequest,
+  onDeleteGroup,
+  dropTargetGroup,
   counts,
   theme,
   onToggleTheme,
@@ -76,6 +94,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: '账号密码',
       icon: <Globe className="w-4 h-4 text-indigo-500" />,
       count: counts.login,
+    },
+    {
+      id: 'totp',
+      label: '验证器',
+      icon: <Timer className="w-4 h-4 text-fuchsia-500" />,
+      count: counts.totp,
     },
     {
       id: 'server',
@@ -160,13 +184,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           <div className="space-y-1">
             {navItems.map((item) => {
-              const active = currentCategory === item.id && selectedTag === null;
+              const active =
+                currentCategory === item.id &&
+                selectedTag === null &&
+                selectedGroup === null;
               return (
                 <button
                   key={item.id}
                   onClick={() => {
                     onSelectCategory(item.id);
                     onSelectTag(null);
+                    onSelectGroup(null);
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all ${
                     active
@@ -198,6 +226,102 @@ export const Sidebar: React.FC<SidebarProps> = ({
             })}
           </div>
         </div>
+
+        {/* Groups（仅 API Keys 分类下显示，与顶部筛选条同步；+ 可新建空分组） */}
+        {currentCategory === 'apikey' && (
+        <div>
+          <div
+            className={`px-3 text-[10px] font-semibold tracking-wider uppercase mb-2 flex items-center justify-between ${
+              isDark ? 'text-white/40' : 'text-slate-400'
+            }`}
+          >
+            <span>分组</span>
+            <div className="flex items-center space-x-2">
+              {selectedGroup && (
+                <button
+                  onClick={() => onSelectGroup(null)}
+                  title="取消分组筛选，显示全部分组"
+                  className="text-[10px] text-indigo-400 hover:underline"
+                >
+                  全部
+                </button>
+              )}
+              <button
+                onClick={onCreateGroupRequest}
+                title="新建分组"
+                className={`p-1 rounded-lg transition-colors ${
+                  isDark
+                    ? 'text-white/50 hover:text-white hover:bg-white/10'
+                    : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+          {groups.length > 0 && (
+            <div className="space-y-1">
+              {groups.map((g) => {
+                const active = selectedGroup === g.name;
+                const color = getGroupColor(g.name);
+                return (
+                  <div
+                    key={g.name}
+                    role="button"
+                    title={`把条目拖到这里归入「${g.name}」`}
+                    onClick={() => onSelectGroup(active ? null : g.name)}
+                    data-drop-group={g.name}
+                    className={`group/gitem cursor-pointer w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
+                      active
+                        ? 'glass-active font-semibold shadow-sm ' +
+                          (isDark ? 'text-white' : 'text-indigo-600')
+                        : isDark
+                        ? 'text-white/70 hover:bg-white/10 hover:text-white'
+                        : 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900'
+                    } ${dropTargetGroup === g.name ? 'ring-2 ring-indigo-400/90 shadow-lg shadow-indigo-500/30' : ''}`}
+                  >
+                    <div className="flex items-center space-x-2.5 min-w-0">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span className="truncate">{g.name}</span>
+                    </div>
+                    <div className="flex items-center space-x-1.5 shrink-0">
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                          active
+                            ? isDark
+                              ? 'bg-white/20 text-white'
+                              : 'bg-indigo-600/10 text-indigo-600'
+                            : isDark
+                            ? 'text-white/40'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {g.count}
+                      </span>
+                      {g.name !== UNGROUPED_GROUP && (
+                        <span
+                          role="button"
+                          title={`删除分组「${g.name}」`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteGroup(g.name);
+                          }}
+                          className="p-0.5 rounded text-rose-400/80 hover:text-rose-500 opacity-0 group-hover/gitem:opacity-100 transition-all"
+                        >
+                          <X className="w-3 h-3" />
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        )}
 
         {/* Tags */}
         {allTags.length > 0 && (
